@@ -1,0 +1,19 @@
+@inherits LayoutComponentBase
+
+<div class="shell">
+    <aside class="sidebar">
+        <h1>Cotizador Laser</h1>
+        <p>ASP.NET Core Web API + SQLite + Blazor</p>
+
+        <nav class="nav-links">
+            <NavLink href="/" Match="NavLinkMatch.All">Cotizar</NavLink>
+            <NavLink href="/cotizaciones">Cotizaciones</NavLink>
+            <NavLink href="/materiales">Materiales</NavLink>
+            <NavLink href="/configuracion">Configuracion</NavLink>
+        </nav>
+    </aside>
+
+    <main class="content">
+        @Body
+    </main>
+</div>

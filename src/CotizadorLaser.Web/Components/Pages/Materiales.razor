@@ -1,0 +1,241 @@
+@page "/materiales"
+@layout MainLayout
+@inject QuoteApiClient ApiClient
+
+<PageTitle>Materiales</PageTitle>
+
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Materiales</h2>
+            <p>Administra madera, cuero y otros materiales activos para nuevas cotizaciones.</p>
+        </div>
+        <button type="button" class="secondary" @onclick="PrepareNewMaterial">Nuevo material</button>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <p class="error">@errorMessage</p>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(successMessage))
+    {
+        <p class="success">@successMessage</p>
+    }
+
+    <EditForm Model="materialForm" OnValidSubmit="SaveMaterialAsync">
+        <DataAnnotationsValidator />
+
+        <div class="grid">
+            <label>
+                Nombre
+                <InputText @bind-Value="materialForm.Name" />
+                <small class="field-help">Usa un nombre facil de reconocer, por ejemplo MDF 3mm o cuero cafe.</small>
+            </label>
+
+            <label>
+                Tipo
+                <InputSelect @bind-Value="materialForm.Kind">
+                    <option value="Wood">Madera</option>
+                    <option value="Leather">Cuero</option>
+                </InputSelect>
+                <small class="field-help">El tipo ayuda a clasificar el material en las cotizaciones.</small>
+            </label>
+
+            <label>
+                Unidad
+                <InputText @bind-Value="materialForm.Unit" />
+                <small class="field-help">Describe como compras o controlas el material, por ejemplo pieza, lamina o pliego.</small>
+            </label>
+
+            <label>
+                Costo unitario
+                <InputNumber @bind-Value="materialForm.UnitCost" />
+                <small class="field-help">Es el costo de una unidad completa del material base antes del desperdicio.</small>
+            </label>
+
+            <label>
+                Grosor (mm)
+                <InputNumber @bind-Value="materialForm.ThicknessMm" />
+                <small class="field-help">Anota el grosor real del material en milimetros para distinguir variantes como MDF de 3 o 5 mm.</small>
+            </label>
+
+            <label>
+                Largo base (mm)
+                <InputNumber @bind-Value="materialForm.LengthMm" />
+                <small class="field-help">Es el largo de la pieza base o lamina completa en milimetros de la que sacaras los productos.</small>
+            </label>
+
+            <label>
+                Ancho base (mm)
+                <InputNumber @bind-Value="materialForm.WidthMm" />
+                <small class="field-help">Es el ancho de la pieza base o lamina completa en milimetros. Se usa para estimar mejor el consumo por area.</small>
+            </label>
+
+            <label>
+                Desperdicio (%)
+                <InputNumber @bind-Value="materialForm.WastePercentage" />
+                <small class="field-help">Agrega un porcentaje extra para cortes perdidos, errores o zonas inutilizables del material.</small>
+            </label>
+
+            <label class="checkbox-row">
+                <span>Activo</span>
+                <InputCheckbox @bind-Value="materialForm.IsActive" />
+                <small class="field-help">Desactiva materiales que ya no quieres usar en cotizaciones nuevas.</small>
+            </label>
+        </div>
+
+        <div class="actions">
+            <button type="submit">@(materialForm.Id == 0 ? "Crear material" : "Actualizar material")</button>
+            <button type="button" class="ghost" @onclick="PrepareNewMaterial">Limpiar</button>
+        </div>
+    </EditForm>
+
+    @if (materials.Count == 0)
+    {
+        <p>No hay materiales cargados.</p>
+    }
+    else
+    {
+        <table>
+            <thead>
+                <tr>
+                    <th>Nombre</th>
+                    <th>Tipo</th>
+                    <th>Unidad</th>
+                    <th>Costo</th>
+                    <th>Grosor</th>
+                    <th>Base</th>
+                    <th>Desperdicio</th>
+                    <th>Estado</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var material in materials)
+                {
+                    <tr>
+                        <td>@material.Name</td>
+                        <td>@material.KindLabel</td>
+                        <td>@material.Unit</td>
+                        <td>@material.UnitCost.ToString("0.00")</td>
+                        <td>@material.ThicknessMm.ToString("0.##") mm</td>
+                        <td>@material.LengthMm.ToString("0.##") x @material.WidthMm.ToString("0.##") mm</td>
+                        <td>@material.WastePercentage.ToString("0.##") %</td>
+                        <td>@(material.IsActive ? "Activo" : "Inactivo")</td>
+                        <td>
+                            <div class="row-actions">
+                                <button type="button" class="secondary small" @onclick="() => EditMaterial(material)">Editar</button>
+                                <button type="button" class="ghost small" @onclick="() => DeleteMaterialAsync(material.Id)">Eliminar</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@code {
+    private List<MaterialModel> materials = [];
+    private SaveMaterialModel materialForm = new();
+    private string? errorMessage;
+    private string? successMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        PrepareNewMaterial();
+        await ReloadMaterialsAsync();
+    }
+
+    private async Task ReloadMaterialsAsync()
+    {
+        materials = await ApiClient.GetMaterialsAsync();
+    }
+
+    private async Task SaveMaterialAsync()
+    {
+        ResetMessages();
+
+        try
+        {
+            if (materialForm.Id == 0)
+            {
+                await ApiClient.CreateMaterialAsync(materialForm);
+                PrepareNewMaterial();
+                successMessage = "Material creado.";
+            }
+            else
+            {
+                await ApiClient.UpdateMaterialAsync(materialForm);
+                PrepareNewMaterial();
+                successMessage = "Material actualizado.";
+            }
+
+            await ReloadMaterialsAsync();
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private void EditMaterial(MaterialModel material)
+    {
+        ResetMessages();
+        materialForm = new SaveMaterialModel
+        {
+            Id = material.Id,
+            Name = material.Name,
+            Kind = material.Kind,
+            Unit = material.Unit,
+            UnitCost = material.UnitCost,
+            ThicknessMm = material.ThicknessMm,
+            LengthMm = material.LengthMm,
+            WidthMm = material.WidthMm,
+            WastePercentage = material.WastePercentage,
+            IsActive = material.IsActive
+        };
+    }
+
+    private async Task DeleteMaterialAsync(int id)
+    {
+        ResetMessages();
+
+        try
+        {
+            await ApiClient.DeleteMaterialAsync(id);
+            await ReloadMaterialsAsync();
+            if (materialForm.Id == id)
+            {
+                PrepareNewMaterial();
+            }
+
+            successMessage = "Material eliminado.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private void PrepareNewMaterial()
+    {
+        ResetMessages();
+        materialForm = new SaveMaterialModel
+        {
+            Kind = "Wood",
+            Unit = "pieza",
+            ThicknessMm = 0,
+            LengthMm = 0,
+            WidthMm = 0,
+            IsActive = true
+        };
+    }
+
+    private void ResetMessages()
+    {
+        errorMessage = null;
+        successMessage = null;
+    }
+}

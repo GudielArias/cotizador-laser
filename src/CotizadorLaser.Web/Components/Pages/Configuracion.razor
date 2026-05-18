@@ -1,0 +1,112 @@
+@page "/configuracion"
+@layout MainLayout
+@inject QuoteApiClient ApiClient
+
+<PageTitle>Configuracion</PageTitle>
+
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Configuracion operativa</h2>
+            <p>Define potencia, tarifa electrica, salario por hora y margen por defecto.</p>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <p class="error">@errorMessage</p>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(successMessage))
+    {
+        <p class="success">@successMessage</p>
+    }
+
+    <EditForm Model="settings" OnValidSubmit="SaveSettingsAsync">
+        <DataAnnotationsValidator />
+
+        <div class="grid">
+            <label>
+                Potencia laser (W)
+                <InputNumber @bind-Value="settings.LaserPowerWatts" />
+                <small class="field-help">Potencia nominal de tu equipo laser. En tu caso suele ser 20 W.</small>
+            </label>
+
+            <label>
+                Tarifa electrica por kWh
+                <InputNumber @bind-Value="settings.ElectricityRatePerKwh" />
+                <small class="field-help">Costo que pagas por cada kWh en tu recibo de electricidad.</small>
+            </label>
+
+            <label>
+                Salario por hora
+                <InputNumber @bind-Value="settings.HourlyWage" />
+                <small class="field-help">Tu valor por hora de trabajo para calcular mano de obra.</small>
+            </label>
+
+            <label>
+                Margen por defecto (%)
+                <InputNumber @bind-Value="settings.DefaultMarginPercentage" />
+                <small class="field-help">Margen sugerido que la app usara si no escribes uno diferente en la cotizacion.</small>
+            </label>
+        </div>
+
+        <div class="actions">
+            <button type="submit">Guardar configuracion</button>
+        </div>
+    </EditForm>
+</section>
+
+<section class="panel metrics">
+    <h2>Resumen actual</h2>
+    <div class="stats">
+        <article>
+            <strong>Potencia laser</strong>
+            <span>@settings.LaserPowerWatts W</span>
+        </article>
+        <article>
+            <strong>Tarifa electrica</strong>
+            <span>@settings.ElectricityRatePerKwh.ToString("0.00") / kWh</span>
+        </article>
+        <article>
+            <strong>Salario por hora</strong>
+            <span>@settings.HourlyWage.ToString("0.00")</span>
+        </article>
+        <article>
+            <strong>Margen por defecto</strong>
+            <span>@settings.DefaultMarginPercentage.ToString("0.##") %</span>
+        </article>
+    </div>
+</section>
+
+@code {
+    private OperatingSettingsModel settings = new();
+    private string? errorMessage;
+    private string? successMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        settings = await ApiClient.GetSettingsAsync();
+    }
+
+    private async Task SaveSettingsAsync()
+    {
+        ResetMessages();
+
+        try
+        {
+            settings = await ApiClient.UpdateSettingsAsync(settings);
+            successMessage = "Configuracion actualizada.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private void ResetMessages()
+    {
+        errorMessage = null;
+        successMessage = null;
+    }
+}

@@ -1,0 +1,304 @@
+@page "/"
+@layout MainLayout
+@inject QuoteApiClient ApiClient
+
+<PageTitle>Cotizar</PageTitle>
+
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Nueva cotizacion</h2>
+            <p>Calcula y guarda una cotizacion nueva. Para editar existentes usa la pagina de cotizaciones.</p>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <p class="error">@errorMessage</p>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(successMessage))
+    {
+        <p class="success">@successMessage</p>
+    }
+
+    @if (isLoading)
+    {
+        <p>Cargando datos iniciales...</p>
+    }
+    else
+    {
+        <EditForm Model="quoteRequest" OnValidSubmit="CalculateAsync">
+            <DataAnnotationsValidator />
+
+            <div class="grid">
+                <label>
+                    Producto
+                    <InputText @bind-Value="quoteRequest.ProductName" />
+                    <small class="field-help">Escribe un nombre que te ayude a reconocer la pieza, por ejemplo Llavero grabado circular.</small>
+                </label>
+
+                <label>
+                    Material
+                    <InputSelect @bind-Value="quoteRequest.MaterialId">
+                        @foreach (var material in materials)
+                        {
+                            <option value="@material.Id">@material.Name (@material.KindLabel)</option>
+                        }
+                    </InputSelect>
+                    <small class="field-help">Selecciona el material base desde el cual se cortara o grabara la pieza.</small>
+                </label>
+
+                <label>
+                    Cantidad de piezas
+                    <InputNumber @bind-Value="quoteRequest.MaterialQuantity" />
+                    <small class="field-help">Indica cuantas piezas finales iguales quieres producir en esta cotizacion.</small>
+                </label>
+
+                <label>
+                    Largo de la pieza (mm)
+                    <InputNumber @bind-Value="quoteRequest.PieceLengthMm" />
+                    <small class="field-help">Para un llavero, coloca el largo aproximado de la pieza terminada en milimetros. El calculo suma 5 mm extra de separacion por pieza.</small>
+                </label>
+
+                <label>
+                    Ancho de la pieza (mm)
+                    <InputNumber @bind-Value="quoteRequest.PieceWidthMm" />
+                    <small class="field-help">Para un llavero, coloca el ancho aproximado de la pieza terminada en milimetros. El calculo suma 5 mm extra de separacion por pieza.</small>
+                </label>
+
+                <label>
+                    Minutos de laser
+                    <InputNumber @bind-Value="quoteRequest.LaserMinutes" />
+                    <small class="field-help">Tiempo estimado que la cortadora estara trabajando para esta pieza o lote.</small>
+                </label>
+
+                <label>
+                    Minutos de trabajo
+                    <InputNumber @bind-Value="quoteRequest.WorkMinutes" />
+                    <small class="field-help">Tiempo manual invertido en lijar, armar, pintar, limpiar o entregar.</small>
+                </label>
+
+                <label>
+                    Bisuteria
+                    <InputNumber @bind-Value="quoteRequest.JewelryCost" />
+                    <small class="field-help">Costo de argollas, cadenas, broches u otros accesorios de bisuteria.</small>
+                </label>
+
+                <label>
+                    Pintura
+                    <InputNumber @bind-Value="quoteRequest.PaintCost" />
+                    <small class="field-help">Costo de pintura usada solo en esta cotizacion.</small>
+                </label>
+
+                <label>
+                    Barniz
+                    <InputNumber @bind-Value="quoteRequest.VarnishCost" />
+                    <small class="field-help">Costo del barniz, sellador o acabado transparente aplicado.</small>
+                </label>
+
+                <label>
+                    Otros insumos
+                    <InputNumber @bind-Value="quoteRequest.AdditionalSupplyCost" />
+                    <small class="field-help">Incluye pegamento, empaques, lijas u otros costos pequenos no listados arriba.</small>
+                </label>
+
+                <label>
+                    Margen (%)
+                    <InputNumber @bind-Value="quoteRequest.MarginPercentage" />
+                    <small class="field-help">Porcentaje extra sobre el costo total para obtener el precio sugerido.</small>
+                </label>
+            </div>
+
+            <div class="actions">
+                <button type="submit">Calcular</button>
+                <button type="button" class="secondary" @onclick="SaveAsync">Guardar</button>
+            </div>
+        </EditForm>
+    }
+</section>
+
+<section class="panel metrics">
+    <div class="panel-header">
+        <div>
+            <h2>Resumen operativo</h2>
+            <p>La configuracion detallada se administra desde la pagina Configuracion.</p>
+        </div>
+    </div>
+
+    <div class="stats">
+        <article>
+            <strong>Potencia laser</strong>
+            <span>@settings.LaserPowerWatts W</span>
+        </article>
+        <article>
+            <strong>Tarifa electrica</strong>
+            <span>@settings.ElectricityRatePerKwh.ToString("0.00") / kWh</span>
+        </article>
+        <article>
+            <strong>Salario por hora</strong>
+            <span>@settings.HourlyWage.ToString("0.00")</span>
+        </article>
+        <article>
+            <strong>Margen por defecto</strong>
+            <span>@settings.DefaultMarginPercentage.ToString("0.##") %</span>
+        </article>
+    </div>
+</section>
+
+@if (lastQuote is not null)
+{
+    <section class="panel result">
+        <h2>Resultado</h2>
+        <div class="stats">
+            <article>
+                <strong>Energia</strong>
+                <span>@lastQuote.EnergyCost.ToString("0.00")</span>
+            </article>
+            <article>
+                <strong>Material</strong>
+                <span>@lastQuote.MaterialCost.ToString("0.00")</span>
+            </article>
+            <article>
+                <strong>Mano de obra</strong>
+                <span>@lastQuote.LaborCost.ToString("0.00")</span>
+            </article>
+            <article>
+                <strong>Insumos</strong>
+                <span>@lastQuote.SuppliesCost.ToString("0.00")</span>
+            </article>
+            <article>
+                <strong>Costo total</strong>
+                <span>@lastQuote.TotalCost.ToString("0.00")</span>
+            </article>
+            <article>
+                <strong>Precio sugerido</strong>
+                <span>@lastQuote.SuggestedPrice.ToString("0.00")</span>
+            </article>
+        </div>
+    </section>
+}
+
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Historial reciente</h2>
+            <p>Las cotizaciones guardadas se pueden editar o eliminar desde la pagina Cotizaciones.</p>
+        </div>
+    </div>
+
+    @if (quotes.Count == 0)
+    {
+        <p>No hay cotizaciones guardadas aun.</p>
+    }
+    else
+    {
+        <table>
+            <thead>
+                <tr>
+                    <th>Producto</th>
+                    <th>Material</th>
+                    <th>Costo</th>
+                    <th>Precio</th>
+                    <th>Fecha</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var quote in quotes.Take(5))
+                {
+                    <tr>
+                        <td>@quote.ProductName</td>
+                        <td>@quote.MaterialName</td>
+                        <td>@quote.TotalCost.ToString("0.00")</td>
+                        <td>@quote.SuggestedPrice.ToString("0.00")</td>
+                        <td>@quote.CreatedAtUtc.ToLocalTime().ToString("g")</td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+@code {
+    private readonly QuoteRequestModel quoteRequest = new()
+    {
+        ProductName = "Llavero grabado",
+        MaterialQuantity = 1,
+        PieceLengthMm = 50,
+        PieceWidthMm = 30,
+        LaserMinutes = 12,
+        WorkMinutes = 20,
+        MarginPercentage = 30
+    };
+
+    private List<MaterialModel> materials = [];
+    private List<QuoteResponseModel> quotes = [];
+    private OperatingSettingsModel settings = new();
+    private QuoteResponseModel? lastQuote;
+    private string? errorMessage;
+    private string? successMessage;
+    private bool isLoading = true;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadAsync();
+        isLoading = false;
+    }
+
+    private async Task CalculateAsync()
+    {
+        ResetMessages();
+
+        try
+        {
+            lastQuote = await ApiClient.CalculateAsync(quoteRequest);
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task SaveAsync()
+    {
+        ResetMessages();
+
+        try
+        {
+            lastQuote = await ApiClient.CreateQuoteAsync(quoteRequest);
+            quotes = await ApiClient.GetQuotesAsync();
+            successMessage = "Cotizacion guardada correctamente.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task ReloadAsync()
+    {
+        ResetMessages();
+
+        try
+        {
+            materials = await ApiClient.GetMaterialsAsync();
+            settings = await ApiClient.GetSettingsAsync();
+            quotes = await ApiClient.GetQuotesAsync();
+
+            if (materials.Count > 0 && !materials.Any(material => material.Id == quoteRequest.MaterialId))
+            {
+                quoteRequest.MaterialId = materials[0].Id;
+            }
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private void ResetMessages()
+    {
+        errorMessage = null;
+        successMessage = null;
+    }
+}

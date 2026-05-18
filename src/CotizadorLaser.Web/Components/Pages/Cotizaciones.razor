@@ -1,0 +1,262 @@
+@page "/cotizaciones"
+@layout MainLayout
+@inject QuoteApiClient ApiClient
+
+<PageTitle>Cotizaciones</PageTitle>
+
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Cotizaciones guardadas</h2>
+            <p>Edita o elimina cotizaciones existentes sin recalcular manualmente fuera de la app.</p>
+        </div>
+    </div>
+
+    @if (!string.IsNullOrWhiteSpace(errorMessage))
+    {
+        <p class="error">@errorMessage</p>
+    }
+
+    @if (!string.IsNullOrWhiteSpace(successMessage))
+    {
+        <p class="success">@successMessage</p>
+    }
+
+    @if (quotes.Count == 0)
+    {
+        <p>No hay cotizaciones guardadas aun.</p>
+    }
+    else
+    {
+        <table>
+            <thead>
+                <tr>
+                    <th>Producto</th>
+                    <th>Material</th>
+                    <th>Costo</th>
+                    <th>Precio</th>
+                    <th>Fecha</th>
+                    <th>Acciones</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach (var quote in quotes)
+                {
+                    <tr>
+                        <td>@quote.ProductName</td>
+                        <td>@quote.MaterialName</td>
+                        <td>@quote.TotalCost.ToString("0.00")</td>
+                        <td>@quote.SuggestedPrice.ToString("0.00")</td>
+                        <td>@quote.CreatedAtUtc.ToLocalTime().ToString("g")</td>
+                        <td>
+                            <div class="row-actions">
+                                <button type="button" class="secondary small" @onclick="() => EditQuote(quote)">Editar</button>
+                                <button type="button" class="ghost small" @onclick="() => DeleteQuoteAsync(quote.Id)">Eliminar</button>
+                            </div>
+                        </td>
+                    </tr>
+                }
+            </tbody>
+        </table>
+    }
+</section>
+
+<section class="panel">
+    <div class="panel-header">
+        <div>
+            <h2>Editar cotizacion</h2>
+            <p>Selecciona una cotizacion del listado y actualiza sus parametros de costo.</p>
+        </div>
+    </div>
+
+    @if (editingQuoteId is null)
+    {
+        <p>Elige una cotizacion del historial para editarla.</p>
+    }
+    else
+    {
+        <EditForm Model="quoteForm" OnValidSubmit="UpdateQuoteAsync">
+            <DataAnnotationsValidator />
+
+            <div class="grid">
+                <label>
+                    Producto
+                    <InputText @bind-Value="quoteForm.ProductName" />
+                    <small class="field-help">Nombre con el que quieres identificar esta cotizacion en el historial.</small>
+                </label>
+
+                <label>
+                    Material
+                    <InputSelect @bind-Value="quoteForm.MaterialId">
+                        @foreach (var material in materials)
+                        {
+                            <option value="@material.Id">@material.Name (@material.KindLabel)</option>
+                        }
+                    </InputSelect>
+                    <small class="field-help">Material base que se usara para recalcular el costo al actualizar.</small>
+                </label>
+
+                <label>
+                    Cantidad de piezas
+                    <InputNumber @bind-Value="quoteForm.MaterialQuantity" />
+                    <small class="field-help">Cantidad de piezas iguales que contempla esta cotizacion.</small>
+                </label>
+
+                <label>
+                    Largo de la pieza (mm)
+                    <InputNumber @bind-Value="quoteForm.PieceLengthMm" />
+                    <small class="field-help">Largo de la pieza terminada en milimetros. El calculo suma 5 mm extra de separacion por pieza.</small>
+                </label>
+
+                <label>
+                    Ancho de la pieza (mm)
+                    <InputNumber @bind-Value="quoteForm.PieceWidthMm" />
+                    <small class="field-help">Ancho de la pieza terminada en milimetros. El calculo suma 5 mm extra de separacion por pieza.</small>
+                </label>
+
+                <label>
+                    Minutos de laser
+                    <InputNumber @bind-Value="quoteForm.LaserMinutes" />
+                    <small class="field-help">Tiempo de maquina dedicado a esta cotizacion.</small>
+                </label>
+
+                <label>
+                    Minutos de trabajo
+                    <InputNumber @bind-Value="quoteForm.WorkMinutes" />
+                    <small class="field-help">Tiempo manual invertido fuera del corte laser.</small>
+                </label>
+
+                <label>
+                    Bisuteria
+                    <InputNumber @bind-Value="quoteForm.JewelryCost" />
+                    <small class="field-help">Accesorios como argollas, cadenas o broches.</small>
+                </label>
+
+                <label>
+                    Pintura
+                    <InputNumber @bind-Value="quoteForm.PaintCost" />
+                    <small class="field-help">Costo de pintura aplicado a esta pieza o lote.</small>
+                </label>
+
+                <label>
+                    Barniz
+                    <InputNumber @bind-Value="quoteForm.VarnishCost" />
+                    <small class="field-help">Costo del barniz o acabado protector.</small>
+                </label>
+
+                <label>
+                    Otros insumos
+                    <InputNumber @bind-Value="quoteForm.AdditionalSupplyCost" />
+                    <small class="field-help">Otros consumibles pequenos que tambien forman parte del costo.</small>
+                </label>
+
+                <label>
+                    Margen (%)
+                    <InputNumber @bind-Value="quoteForm.MarginPercentage" />
+                    <small class="field-help">Margen comercial aplicado sobre el costo total.</small>
+                </label>
+            </div>
+
+            <div class="actions">
+                <button type="submit">Actualizar cotizacion</button>
+                <button type="button" class="ghost" @onclick="ClearEdit">Cancelar</button>
+            </div>
+        </EditForm>
+    }
+</section>
+
+@code {
+    private List<QuoteResponseModel> quotes = [];
+    private List<MaterialModel> materials = [];
+    private QuoteRequestModel quoteForm = new();
+    private int? editingQuoteId;
+    private string? errorMessage;
+    private string? successMessage;
+
+    protected override async Task OnInitializedAsync()
+    {
+        await ReloadAsync();
+    }
+
+    private async Task ReloadAsync()
+    {
+        materials = await ApiClient.GetMaterialsAsync();
+        quotes = await ApiClient.GetQuotesAsync();
+    }
+
+    private void EditQuote(QuoteResponseModel quote)
+    {
+        ResetMessages();
+        editingQuoteId = quote.Id;
+        quoteForm = new QuoteRequestModel
+        {
+            ProductName = quote.ProductName,
+            MaterialId = quote.MaterialId,
+            MaterialQuantity = quote.MaterialQuantity,
+            PieceLengthMm = quote.PieceLengthMm,
+            PieceWidthMm = quote.PieceWidthMm,
+            LaserMinutes = quote.LaserMinutes,
+            WorkMinutes = quote.WorkMinutes,
+            JewelryCost = quote.JewelryCost,
+            PaintCost = quote.PaintCost,
+            VarnishCost = quote.VarnishCost,
+            AdditionalSupplyCost = quote.AdditionalSupplyCost,
+            MarginPercentage = quote.MarginPercentage
+        };
+    }
+
+    private async Task UpdateQuoteAsync()
+    {
+        if (editingQuoteId is null)
+        {
+            return;
+        }
+
+        ResetMessages();
+
+        try
+        {
+            await ApiClient.UpdateQuoteAsync(editingQuoteId.Value, quoteForm);
+            await ReloadAsync();
+            ClearEdit();
+            successMessage = "Cotizacion actualizada.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private async Task DeleteQuoteAsync(int id)
+    {
+        ResetMessages();
+
+        try
+        {
+            await ApiClient.DeleteQuoteAsync(id);
+            await ReloadAsync();
+            if (editingQuoteId == id)
+            {
+                ClearEdit();
+            }
+
+            successMessage = "Cotizacion eliminada.";
+        }
+        catch (Exception ex)
+        {
+            errorMessage = ex.Message;
+        }
+    }
+
+    private void ClearEdit()
+    {
+        editingQuoteId = null;
+        quoteForm = new QuoteRequestModel();
+    }
+
+    private void ResetMessages()
+    {
+        errorMessage = null;
+        successMessage = null;
+    }
+}
